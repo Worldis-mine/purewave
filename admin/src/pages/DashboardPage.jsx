@@ -1,63 +1,22 @@
 import {
-  AlertCircle,
   ArrowRight,
   Briefcase,
   CheckCircle2,
   Clock,
   IndianRupee,
-  Instagram,
-  Loader2,
   Package,
   ShoppingBag,
   Users,
   Wrench,
 } from 'lucide-react';
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { StatusBadge } from '../components/StatusBadge';
 import { useAdminData } from '../context/AdminDataContext';
-import { useAuth } from '../context/AuthContext';
 import { formatCurrency, formatDateTime, formatLabel } from '../lib/formatters';
 
 export function DashboardPage() {
-  const { user, isAdmin } = useAuth();
   const { metrics, orders, dealers, serviceRequests, newOrderIds } = useAdminData();
-  const [connectingIg, setConnectingIg] = useState(false);
-  const [igError, setIgError] = useState('');
-
-  const handleConnectInstagram = async () => {
-    if (connectingIg) return;
-    setIgError('');
-    if (!user || !isAdmin) {
-      setIgError('Sign in with an authorized Admin account to connect Instagram.');
-      return;
-    }
-
-    setConnectingIg(true);
-    try {
-      const idToken = await user.getIdToken(true);
-      const res = await fetch('/api/instagram/start', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: {
-          Authorization: `Bearer ${idToken}`,
-          Accept: 'application/json',
-        },
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data?.error || `Request failed with status ${res.status}.`);
-      }
-      if (typeof data?.authUrl !== 'string' || !data.authUrl.startsWith('https://')) {
-        throw new Error('Server did not return a valid authorization URL.');
-      }
-      window.location.assign(data.authUrl);
-    } catch (err) {
-      setIgError(err?.message || 'Unable to start Instagram authorization.');
-      setConnectingIg(false);
-    }
-  };
 
   const kpis = [
     {
@@ -296,51 +255,6 @@ export function DashboardPage() {
                 ))}
               </div>
             )}
-          </div>
-
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="mb-3 flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-50 text-sky-600">
-                <Instagram className="h-4.5 w-4.5" />
-              </div>
-              <div>
-                <h2 className="text-base font-bold text-slate-900">Integrations</h2>
-                <p className="text-xs text-slate-500">
-                  Meta Instagram Unified Login
-                </p>
-              </div>
-            </div>
-
-            <p className="mb-4 text-xs leading-relaxed text-slate-500">
-              Authorize your Instagram Professional account securely via Meta Unified
-              Login. Tokens are validated and stored server-side only.
-            </p>
-
-            {igError ? (
-              <div className="mb-3 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{igError}</span>
-              </div>
-            ) : null}
-
-            <button
-              type="button"
-              onClick={handleConnectInstagram}
-              disabled={!isAdmin || connectingIg}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {connectingIg ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Redirecting to Meta...
-                </>
-              ) : (
-                <>
-                  <Instagram className="h-4 w-4" />
-                  Connect Instagram
-                </>
-              )}
-            </button>
           </div>
         </div>
       </div>
