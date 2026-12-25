@@ -153,7 +153,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "=https://graph.facebook.com/v21.0/{{ $env.META_IG_USER_ID }}/media",
+        "url": "=https://graph.facebook.com/v27.0/{{ $env.META_IG_USER_ID }}/media",
         "sendBody": true,
         "contentType": "form-urlencoded",
         "bodyParameters": {
@@ -194,7 +194,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "=https://graph.facebook.com/v21.0/{{ $env.META_IG_USER_ID }}/media_publish",
+        "url": "=https://graph.facebook.com/v27.0/{{ $env.META_IG_USER_ID }}/media_publish",
         "sendBody": true,
         "contentType": "form-urlencoded",
         "bodyParameters": {

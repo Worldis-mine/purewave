@@ -23,11 +23,13 @@ This folder provides a complete, zero-cost **n8n + Docker** daily automation wor
 1. **Gemini API Key:** https://aistudio.google.com/ → Get API Key (free tier).
 2. **Hugging Face Token:** https://huggingface.co/settings/tokens → Create Read/Inference token (free tier).
 3. **Cloudinary:** Same Cloud Name & **Unsigned** Upload Preset used by the mobile app (`purewave/instagram` folder).
-4. **Meta Instagram Graph API (Business/Creator account required):**
-   - Switch your Instagram account to **Professional (Business or Creator)** and link it to a Facebook Page you own.
-   - Go to https://developers.facebook.com/ → create an app → add **Instagram Graph API** permissions: `instagram_basic`, `instagram_content_publish`, `pages_show_list`, `pages_read_engagement`.
-   - In **Graph API Explorer**, fetch `/me/accounts` → Page ID → `/{PAGE_ID}?fields=instagram_business_account` → copy **`instagram_business_account.id`** (`META_IG_USER_ID`).
-   - Exchange your User token for a **long-lived Page/User access token** (`META_ACCESS_TOKEN`).
+4. **Meta Instagram API with Unified Login (NO Facebook Page needed):**
+   - Switch your Instagram account to **Professional (Business or Creator)**.
+   - Go to https://developers.facebook.com/ → open your app (owned by a Business Portfolio) → **Use cases → Manage messaging & content on Instagram → Customize → API setup with Unified login**.
+   - Create/open the Login Configuration and ensure **`instagram_basic`** and **`instagram_content_publish`** are selected.
+   - **Fastest token (Development):** Add your Instagram account as an **Instagram Tester** under **App Roles → Roles**, accept the invite in Instagram (**Settings → Website permissions → Apps and websites → Tester Invites**), then click **Generate Token** in the dashboard.
+   - Copy the generated **Business Integration System User Access Token** into **`META_ACCESS_TOKEN`** and your Instagram Professional Account ID into **`META_IG_USER_ID`** inside `automation/.env`.
+   - Posts publish via **`https://graph.facebook.com/v27.0/{ig-user-id}/media`** and **`/media_publish`**.
 
 ## Step 3 — Start n8n via Docker
 ```powershell
