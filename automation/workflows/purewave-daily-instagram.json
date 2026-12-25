@@ -1,0 +1,374 @@
+{
+  "name": "PureWave Daily Instagram AI Auto-Poster",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
+          ]
+        }
+      },
+      "id": "node-schedule-trigger",
+      "name": "Daily 9 AM Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [160, 300]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Sheet1",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "node-read-sheet",
+      "name": "Read Product Queue",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [380, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all().map((item) => item.json);\nconst next = rows.find((r) => String(r.status || 'PENDING').trim().toUpperCase() !== 'POSTED');\n\nif (!next) {\n  throw new Error('All products in Google Sheets have already been posted.');\n}\n\nconst imagePrompt = [\n  `Clean commercial e-commerce Instagram product photograph (1:1 square) of ${next.name}.`,\n  `Category: ${next.category}.`,\n  `Key specs: ${next.keySpecs}.`,\n  'Crisp modern Indian kitchen or studio pure white and soft aqua-blue backdrop, dramatic studio lighting, water droplets freshness cue, photorealistic, high contrast, no text overlays, no watermarks, no distorted logos.'\n].join(' ');\n\nconst captionPrompt = [\n  'Write a crisp, engaging Instagram product post caption for PureWave (a modern water purifier brand in Chennai, India).',\n  `Product: ${next.name}`,\n  `Price: INR ${next.retailPrice}`,\n  `Details: ${next.description}`,\n  `Specs: ${next.keySpecs}`,\n  'Include: (1) catchy 1-line hook, (2) 3 short benefit bullet points, (3) clear call-to-action to order via the PureWave app, and (4) 8-12 relevant hashtags (#PureWave #WaterPurifier #CleanWater #ROPurifier #ChennaiHomes etc.).',\n  'Return plain caption text only, no markdown headings or preamble.'\n].join('\\n');\n\nreturn [{ json: { ...next, imagePrompt, captionPrompt } }];"
+      },
+      "id": "node-select-product",
+      "name": "Select Next Unposted Product",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [600, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={{ $env.GEMINI_API_KEY }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [{ parts: [{ text: $json.captionPrompt }] }] }) }}",
+        "options": {}
+      },
+      "id": "node-gemini-caption",
+      "name": "Generate Caption (Gemini)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [840, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const selected = $('Select Next Unposted Product').first().json;\nconst res = $input.first().json;\nconst text = res?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();\n\nif (!text) {\n  throw new Error('Gemini returned an empty caption.');\n}\n\nreturn [{ json: { ...selected, caption: text.slice(0, 2100) } }];"
+      },
+      "id": "node-extract-caption",
+      "name": "Extract Caption Text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1060, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.HF_TOKEN }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ inputs: $json.imagePrompt }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          },
+          "timeout": 90000
+        }
+      },
+      "id": "node-hf-image",
+      "name": "Generate Product Image (HF)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1280, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.cloudinary.com/v1_1/{{ $env.CLOUDINARY_CLOUD_NAME }}/image/upload",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "data"
+            },
+            {
+              "name": "upload_preset",
+              "value": "={{ $env.CLOUDINARY_UPLOAD_PRESET }}"
+            },
+            {
+              "name": "folder",
+              "value": "purewave/instagram"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-cloudinary-upload",
+      "name": "Upload Image to Cloudinary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1500, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v21.0/{{ $env.META_IG_USER_ID }}/media",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "image_url",
+              "value": "={{ $json.secure_url }}"
+            },
+            {
+              "name": "caption",
+              "value": "={{ $('Extract Caption Text').first().json.caption }}"
+            },
+            {
+              "name": "access_token",
+              "value": "={{ $env.META_ACCESS_TOKEN }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-ig-container",
+      "name": "Create IG Media Container",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1720, 300]
+    },
+    {
+      "parameters": {
+        "amount": 10,
+        "unit": "seconds"
+      },
+      "id": "node-wait-meta",
+      "name": "Wait 10s for Meta",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [1920, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v21.0/{{ $env.META_IG_USER_ID }}/media_publish",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "creation_id",
+              "value": "={{ $json.id }}"
+            },
+            {
+              "name": "access_token",
+              "value": "={{ $env.META_ACCESS_TOKEN }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-ig-publish",
+      "name": "Publish IG Post",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2120, 300]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Sheet1",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "productId": "={{ $('Extract Caption Text').first().json.productId }}",
+            "status": "POSTED",
+            "postedAt": "={{ new Date().toISOString() }}",
+            "imageUrl": "={{ $('Upload Image to Cloudinary').first().json.secure_url }}",
+            "caption": "={{ $('Extract Caption Text').first().json.caption }}",
+            "instagramPostId": "={{ $json.id || '' }}",
+            "error": ""
+          },
+          "matchingColumns": ["productId"],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "node-update-sheet",
+      "name": "Update Sheet as POSTED",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [2340, 300]
+    }
+  ],
+  "connections": {
+    "Daily 9 AM Trigger": {
+      "main": [
+        [
+          {
+            "node": "Read Product Queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Product Queue": {
+      "main": [
+        [
+          {
+            "node": "Select Next Unposted Product",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select Next Unposted Product": {
+      "main": [
+        [
+          {
+            "node": "Generate Caption (Gemini)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Caption (Gemini)": {
+      "main": [
+        [
+          {
+            "node": "Extract Caption Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Caption Text": {
+      "main": [
+        [
+          {
+            "node": "Generate Product Image (HF)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Product Image (HF)": {
+      "main": [
+        [
+          {
+            "node": "Upload Image to Cloudinary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload Image to Cloudinary": {
+      "main": [
+        [
+          {
+            "node": "Create IG Media Container",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create IG Media Container": {
+      "main": [
+        [
+          {
+            "node": "Wait 10s for Meta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 10s for Meta": {
+      "main": [
+        [
+          {
+            "node": "Publish IG Post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Publish IG Post": {
+      "main": [
+        [
+          {
+            "node": "Update Sheet as POSTED",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  },
+  "versionId": "1"
+}

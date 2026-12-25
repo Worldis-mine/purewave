@@ -1,0 +1,118 @@
+{
+  "name": "PureWave Bonus — WAHA WhatsApp Status Sender",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "15 9 * * *"
+            }
+          ]
+        }
+      },
+      "id": "node-waha-schedule",
+      "name": "Daily 9:15 AM Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [160, 260]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Sheet1",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "node-waha-read-sheet",
+      "name": "Read Latest Posted Product",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [380, 260]
+    },
+    {
+      "parameters": {
+        "jsCode": "const posted = $input.all()\n  .map((i) => i.json)\n  .filter((r) => String(r.status || '').toUpperCase() === 'POSTED' && r.imageUrl)\n  .sort((a, b) => new Date(b.postedAt || 0) - new Date(a.postedAt || 0));\n\nif (posted.length === 0) {\n  throw new Error('No posted product with a Cloudinary imageUrl found yet.');\n}\n\nreturn [{ json: posted[0] }];"
+      },
+      "id": "node-waha-pick",
+      "name": "Pick Latest Posted Item",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [600, 260]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://waha:3000/api/default/status/image",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ file: { mimetype: 'image/jpeg', url: $json.imageUrl, filename: $json.productId + '.jpg' }, caption: ($json.name + ' - Rs ' + $json.retailPrice + '\\n' + ($json.caption || '')).slice(0, 700) }) }}",
+        "options": {}
+      },
+      "id": "node-waha-post",
+      "name": "Post to WhatsApp Status (WAHA)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [840, 260]
+    }
+  ],
+  "connections": {
+    "Daily 9:15 AM Trigger": {
+      "main": [
+        [
+          {
+            "node": "Read Latest Posted Product",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Latest Posted Product": {
+      "main": [
+        [
+          {
+            "node": "Pick Latest Posted Item",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Latest Posted Item": {
+      "main": [
+        [
+          {
+            "node": "Post to WhatsApp Status (WAHA)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  },
+  "versionId": "1"
+}
