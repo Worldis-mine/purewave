@@ -1,6 +1,18 @@
 import crypto from 'node:crypto';
+import { cert, getApps, initializeApp } from 'firebase-admin/app';
+import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 
 import { applyCors, readJsonBody } from '../_utils.js';
+
+function getServiceAccount() {
+  const rawCreds = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
+  if (!rawCreds) return null;
+  const creds = JSON.parse(rawCreds);
+  if (typeof creds.private_key === 'string') {
+    creds.private_key = creds.private_key.replace(/\\n/g, '\n');
+  }
+  return creds;
+}
 
 async function updateFirestoreAfterVerification({
   orderId,
@@ -8,20 +20,18 @@ async function updateFirestoreAfterVerification({
   razorpayPaymentId,
   amount,
 }) {
-  const rawCreds = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
-  if (!rawCreds) {
+  const creds = getServiceAccount();
+  if (!creds) {
     return false;
   }
 
-  const adminModule = await import('firebase-admin');
-  const admin = adminModule.default || adminModule;
-  if (!admin.apps.length) {
-    admin.initializeApp({
-      credential: admin.credential.cert(JSON.parse(rawCreds)),
+  if (getApps().length === 0) {
+    initializeApp({
+      credential: cert(creds),
     });
   }
 
-  const db = admin.firestore();
+  const db = getFirestore();
   const orderRef = db.collection('orders').doc(orderId);
   const orderSnap = await orderRef.get();
   if (!orderSnap.exists) {
@@ -40,7 +50,7 @@ async function updateFirestoreAfterVerification({
     currency: 'INR',
     gateway: 'razorpay_test',
     status: 'paid',
-    verifiedAt: admin.firestore.FieldValue.serverTimestamp(),
+    verifiedAt: FieldValue.serverTimestamp(),
   });
 
   batch.update(orderRef, {
@@ -49,7 +59,7 @@ async function updateFirestoreAfterVerification({
     paymentStatus: 'paid',
     orderStatus:
       orderData.orderStatus === 'placed' ? 'confirmed' : orderData.orderStatus,
-    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
   });
 
   batch.set(db.collection('notifications').doc(`PAY-${razorpayPaymentId}`), {
@@ -59,7 +69,7 @@ async function updateFirestoreAfterVerification({
     title: 'Payment Verified',
     body: `Payment ${razorpayPaymentId} verified for order ${orderId}.`,
     isRead: false,
-    createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    createdAt: FieldValue.serverTimestamp(),
   });
 
   await batch.commit();

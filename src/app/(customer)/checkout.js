@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
   Badge,
@@ -215,10 +215,14 @@ export default function CheckoutScreen() {
       });
       await finishOrderAndNotify(orderId, true);
     } catch (err) {
+      const msg =
+        err?.message || 'Retry from Orders or check Vercel server logs.';
       setSubmitError(
-        `Order ${orderId} created, but payment verification failed: ${
-          err?.message || 'Retry from Orders or check Vercel keys.'
-        }`
+        `Order ${orderId} created, but payment verification failed: ${msg}`
+      );
+      Alert.alert(
+        'Payment Verification Error',
+        `Order ${orderId} was saved, but server verification returned:\n\n${msg}`
       );
       clearCart();
       router.replace({
