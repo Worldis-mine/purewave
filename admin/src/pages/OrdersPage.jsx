@@ -33,6 +33,8 @@ export function OrdersPage() {
       const hay = [
         order.orderId,
         order.customerName,
+        order.address?.fullName,
+        order.address?.phone,
         order.businessName,
         order.customerEmail,
         order.customerPhone,
@@ -140,10 +142,16 @@ export function OrdersPage() {
                     </td>
                     <td className="px-4 py-3">
                       <p className="font-semibold text-slate-900">
-                        {order.businessName || order.customerName || '—'}
+                        {order.businessName || order.address?.fullName || order.customerName || '—'}
                       </p>
                       <p className="text-xs text-slate-400">
-                        {order.customerPhone || order.customerEmail}
+                        {order.address?.fullName &&
+                        order.customerName &&
+                        order.address.fullName !== order.customerName &&
+                        !order.businessName
+                          ? `Acct: ${order.customerName} · `
+                          : ''}
+                        {order.address?.phone || order.customerPhone || order.customerEmail}
                       </p>
                     </td>
                     <td className="px-4 py-3">

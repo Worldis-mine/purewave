@@ -161,9 +161,15 @@ export function DashboardPage() {
                       </td>
                       <td className="px-4 py-3">
                         <p className="font-medium text-slate-900">
-                          {order.businessName || order.customerName || '—'}
+                          {order.businessName || order.address?.fullName || order.customerName || '—'}
                         </p>
                         <p className="text-xs text-slate-400">
+                          {order.address?.fullName &&
+                          order.customerName &&
+                          order.address.fullName !== order.customerName &&
+                          !order.businessName
+                            ? `Acct: ${order.customerName} · `
+                            : ''}
                           {formatDateTime(order.createdAt)}
                         </p>
                       </td>
