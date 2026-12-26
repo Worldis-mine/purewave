@@ -49,3 +49,20 @@ export async function verifyRazorpayPayment({
   }
   return data;
 }
+
+export async function checkRazorpayOrderStatus({ orderId, razorpayOrderId }) {
+  if (!isApiConfigured || !orderId || !razorpayOrderId) {
+    return { paid: false };
+  }
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/razorpay/check-order`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orderId, razorpayOrderId }),
+    });
+    const data = await res.json().catch(() => ({}));
+    return res.ok ? data : { paid: false };
+  } catch {
+    return { paid: false };
+  }
+}

@@ -43,8 +43,11 @@ function buildCheckoutHtml({
   <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
   <script>
     try {
+      var handled = false;
       var opts = ${optionsJson};
       opts.handler = function (response) {
+        if (handled) return;
+        handled = true;
         window.ReactNativeWebView.postMessage(JSON.stringify({
           type: 'success',
           payload: response
@@ -52,11 +55,17 @@ function buildCheckoutHtml({
       };
       opts.modal = {
         ondismiss: function () {
-          window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'dismiss' }));
+          if (handled) return;
+          setTimeout(function () {
+            if (!handled) {
+              window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'dismiss' }));
+            }
+          }, 400);
         }
       };
       var rzp = new Razorpay(opts);
       rzp.on('payment.failed', function (res) {
+        if (handled) return;
         window.ReactNativeWebView.postMessage(JSON.stringify({
           type: 'failed',
           error: res && res.error ? res.error.description : 'Payment failed'
@@ -140,6 +149,10 @@ export function RazorpayCheckoutModal({
           onMessage={handleMessage}
           javaScriptEnabled
           domStorageEnabled
+          thirdPartyCookiesEnabled
+          javaScriptCanOpenWindowsAutomatically
+          setSupportMultipleWindows={false}
+          mixedContentMode="always"
         />
       </SafeAreaView>
     </Modal>

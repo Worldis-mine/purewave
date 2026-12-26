@@ -24,6 +24,7 @@ import {
   fetchCustomerAddresses,
 } from '../../services/orderService';
 import {
+  checkRazorpayOrderStatus,
   createRazorpayOrder,
   isRazorpayConfigured,
   verifyRazorpayPayment,
@@ -630,14 +631,31 @@ export default function CheckoutScreen() {
           setRazorpaySession(null);
           setSubmitError(`Payment failed for ${orderId}: ${msg}`);
         }}
-        onDismiss={() => {
+        onDismiss={async () => {
           const orderId = razorpaySession?.orderId;
+          const razorpayOrderId = razorpaySession?.razorpayOrderId;
           setRazorpaySession(null);
-          if (orderId) {
-            setSubmitError(
-              `Checkout closed. Order ${orderId} stays saved as Payment Pending.`
-            );
+          if (!orderId) return;
+
+          if (razorpayOrderId) {
+            setSubmitting(true);
+            try {
+              const status = await checkRazorpayOrderStatus({
+                orderId,
+                razorpayOrderId,
+              });
+              if (status?.paid) {
+                await finishOrderAndNotify(orderId, true);
+                return;
+              }
+            } finally {
+              setSubmitting(false);
+            }
           }
+
+          setSubmitError(
+            `Checkout closed. Order ${orderId} stays saved as Payment Pending.`
+          );
         }}
       />
     </>
