@@ -145,15 +145,6 @@ export default function WelcomeScreen() {
         </View>
       </Card>
 
-      <Button
-        title="Preview Design System"
-        variant="ghost"
-        size="sm"
-        leftIcon="color-palette-outline"
-        onPress={() => router.push('/design-system')}
-        style={styles.uiKitBtn}
-      />
-
       <Text
         style={[
           theme.typography.caption,
@@ -217,9 +208,6 @@ const styles = StyleSheet.create({
   },
   portalActions: {
     gap: 10,
-  },
-  uiKitBtn: {
-    marginTop: 4,
   },
   footnote: {
     textAlign: 'center',

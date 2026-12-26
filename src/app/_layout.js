@@ -36,10 +36,6 @@ function RootNavigator() {
     const rootSegment = segments[0] || '';
     const subSegment = segments[1] || '';
 
-    if (rootSegment === 'design-system') {
-      return;
-    }
-
     if (!isAuthenticated) {
       if (rootSegment !== '(auth)') {
         router.replace('/(auth)/welcome');
@@ -111,7 +107,6 @@ function RootNavigator() {
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />
         <Stack.Screen name="(customer)" options={{ headerShown: false }} />
         <Stack.Screen name="(dealer)" options={{ headerShown: false }} />
-        <Stack.Screen name="design-system" options={{ title: 'Design System' }} />
         <Stack.Screen name="+not-found" options={{ title: 'Not Found' }} />
       </Stack>
     </>

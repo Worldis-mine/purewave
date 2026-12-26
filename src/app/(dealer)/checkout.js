@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 
 import {
   Badge,
@@ -13,12 +13,19 @@ import {
   SectionHeader,
 } from '../../components/common';
 import { OsmMapPicker } from '../../components/map/OsmMapPicker';
+import { RazorpayCheckoutModal } from '../../components/payment/RazorpayCheckoutModal';
 import { useAuth } from '../../hooks/useAuth';
 import { useDealerCart } from '../../hooks/useDealerCart';
 import { useProducts } from '../../hooks/useProducts';
 import { useTheme } from '../../hooks/useTheme';
 import { dispatchOrderAlerts } from '../../services/externalNotifications';
 import { createDealerBulkOrder } from '../../services/orderService';
+import {
+  checkRazorpayOrderStatus,
+  createRazorpayOrder,
+  isRazorpayConfigured,
+  verifyRazorpayPayment,
+} from '../../services/paymentService';
 import { formatCurrency } from '../../utils/formatters';
 import { isValidPhone, validateRequired } from '../../utils/validators';
 
@@ -49,6 +56,8 @@ export default function DealerBulkCheckoutScreen() {
     longitude: null,
   });
   const [mapOpen, setMapOpen] = useState(false);
+  const paymentMethod = 'razorpay_test';
+  const [razorpaySession, setRazorpaySession] = useState(null);
   const [poNumber, setPoNumber] = useState('');
   const [notes, setNotes] = useState('');
   const [errors, setErrors] = useState({});
@@ -69,7 +78,7 @@ export default function DealerBulkCheckoutScreen() {
     );
   }
 
-  if (items.length === 0) {
+  if (items.length === 0 && !razorpaySession) {
     return (
       <ScreenContainer edges={['left', 'right', 'bottom']}>
         <EmptyState
@@ -86,6 +95,27 @@ export default function DealerBulkCheckoutScreen() {
   const updateField = (key, value) => {
     setAddress((prev) => ({ ...prev, [key]: value }));
     if (errors[key]) setErrors((prev) => ({ ...prev, [key]: '' }));
+  };
+
+  const finishOrderAndNotify = async (orderId, paid = false) => {
+    await dispatchOrderAlerts({
+      email: profile?.email || user?.email || '',
+      name: address.fullName,
+      phone: address.phone,
+      orderId,
+      total,
+      paymentStatus: paid ? 'paid' : 'pending',
+      title: paid ? 'Bulk Order & Payment Confirmed' : 'Bulk Order Submitted',
+      message: `Wholesale order ${orderId} (${formatCurrency(total)}) has been ${
+        paid ? 'paid and confirmed' : 'submitted for dispatch (payment pending)'
+      }.`,
+    });
+    clearBulkCart();
+    setRazorpaySession(null);
+    router.replace({
+      pathname: '/(dealer)/order-confirmation',
+      params: { orderId },
+    });
   };
 
   const handlePlaceOrder = async () => {
@@ -141,24 +171,57 @@ export default function DealerBulkCheckoutScreen() {
         address,
         poNumber,
         notes,
+        paymentMethod,
       });
-      await dispatchOrderAlerts({
-        email: profile?.email || user?.email || '',
-        name: address.fullName,
-        phone: address.phone,
+
+      if (!isRazorpayConfigured) {
+        throw new Error(
+          'Razorpay Test Mode requires EXPO_PUBLIC_API_BASE_URL and EXPO_PUBLIC_RAZORPAY_KEY_ID in .env.'
+        );
+      }
+
+      const rzp = await createRazorpayOrder({
         orderId: created.orderId,
-        total,
-        paymentStatus: 'pending',
-        title: 'Bulk Order Submitted',
-        message: `Wholesale order ${created.orderId} (${formatCurrency(total)}) submitted for dispatch.`,
+        amount: total,
+        customerEmail: profile?.email || user?.email || '',
       });
-      clearBulkCart();
-      router.replace({
-        pathname: '/(dealer)/order-confirmation',
-        params: { orderId: created.orderId },
+      setRazorpaySession({
+        ...rzp,
+        orderId: created.orderId,
       });
     } catch (error) {
       setSubmitError(error?.message || 'Could not place bulk order.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleRazorpaySuccess = async (rzpPayload) => {
+    const orderId = razorpaySession?.orderId;
+    setRazorpaySession(null);
+    setSubmitting(true);
+    try {
+      await verifyRazorpayPayment({
+        orderId,
+        amount: total,
+        ...rzpPayload,
+      });
+      await finishOrderAndNotify(orderId, true);
+    } catch (err) {
+      const msg =
+        err?.message || 'Retry from Orders or check Vercel server logs.';
+      setSubmitError(
+        `Bulk order ${orderId} created, but payment verification failed: ${msg}`
+      );
+      Alert.alert(
+        'Payment Verification Error',
+        `Bulk order ${orderId} was saved, but server verification returned:\n\n${msg}`
+      );
+      clearBulkCart();
+      router.replace({
+        pathname: '/(dealer)/order-confirmation',
+        params: { orderId },
+      });
     } finally {
       setSubmitting(false);
     }
@@ -278,32 +341,51 @@ export default function DealerBulkCheckoutScreen() {
         </View>
       </Card>
 
-      <SectionHeader title="Payment Option" style={styles.sectionTop} />
+      <SectionHeader title="Payment Method" style={styles.sectionTop} />
       <Card variant="elevated" style={styles.card}>
         <View
           style={[
             styles.payOption,
             {
               backgroundColor: theme.colors.primarySoft,
-              borderColor: theme.colors.primary,
+              borderColor: isRazorpayConfigured
+                ? theme.colors.primary
+                : theme.colors.border,
               borderRadius: theme.radii.md,
+              opacity: isRazorpayConfigured ? 1 : 0.72,
             },
           ]}
         >
-          <Ionicons name="radio-button-on" size={20} color={theme.colors.primary} />
+          <Ionicons
+            name="card-outline"
+            size={20}
+            color={
+              isRazorpayConfigured
+                ? theme.colors.primary
+                : theme.colors.textMuted
+            }
+          />
           <View style={styles.payCopy}>
-            <Text
-              style={[
-                theme.typography.bodySmallMedium,
-                { color: theme.colors.textPrimary },
-              ]}
-            >
-              Wholesale Invoice / Payment Pending
-            </Text>
+            <View style={styles.payTitleLine}>
+              <Text
+                style={[
+                  theme.typography.bodySmallMedium,
+                  { color: theme.colors.textPrimary },
+                ]}
+              >
+                Razorpay Test Mode (Online)
+              </Text>
+              <Badge
+                label={isRazorpayConfigured ? 'Ready' : 'Setup Needed'}
+                tone={isRazorpayConfigured ? 'success' : 'warning'}
+              />
+            </View>
             <Text
               style={[theme.typography.caption, { color: theme.colors.textSecondary }]}
             >
-              Creates a live B2B order in Firestore (PW-B2B-...).
+              {isRazorpayConfigured
+                ? 'Server-verified HMAC-SHA256 payment. (Razorpay Test Mode caps high-value orders.)'
+                : 'Add EXPO_PUBLIC_API_BASE_URL & EXPO_PUBLIC_RAZORPAY_KEY_ID in .env.'}
             </Text>
           </View>
         </View>
@@ -391,10 +473,11 @@ export default function DealerBulkCheckoutScreen() {
         ) : null}
 
         <Button
-          title={`Submit Bulk Order · ${formatCurrency(total)}`}
+          title={`Pay ${formatCurrency(total)} (Test Mode)`}
           onPress={handlePlaceOrder}
           loading={submitting}
-          leftIcon="checkmark-circle-outline"
+          disabled={!isRazorpayConfigured}
+          leftIcon="card-outline"
           fullWidth
           style={styles.submitBtn}
         />
@@ -419,6 +502,48 @@ export default function DealerBulkCheckoutScreen() {
             longitude: picked.longitude,
           }));
           setErrors((prev) => ({ ...prev, line1: '', city: '', state: '', pincode: '' }));
+        }}
+      />
+
+      <RazorpayCheckoutModal
+        visible={Boolean(razorpaySession)}
+        session={razorpaySession}
+        customer={{
+          name: address.fullName,
+          email: profile?.email || user?.email || '',
+          phone: address.phone,
+        }}
+        onSuccess={handleRazorpaySuccess}
+        onFailure={(msg) => {
+          const orderId = razorpaySession?.orderId;
+          setRazorpaySession(null);
+          setSubmitError(`Payment failed for ${orderId}: ${msg}`);
+        }}
+        onDismiss={async () => {
+          const orderId = razorpaySession?.orderId;
+          const razorpayOrderId = razorpaySession?.razorpayOrderId;
+          setRazorpaySession(null);
+          if (!orderId) return;
+
+          if (razorpayOrderId) {
+            setSubmitting(true);
+            try {
+              const status = await checkRazorpayOrderStatus({
+                orderId,
+                razorpayOrderId,
+              });
+              if (status?.paid) {
+                await finishOrderAndNotify(orderId, true);
+                return;
+              }
+            } finally {
+              setSubmitting(false);
+            }
+          }
+
+          setSubmitError(
+            `Checkout closed. Bulk order ${orderId} stays saved as Payment Pending.`
+          );
         }}
       />
     </ScreenContainer>
@@ -463,6 +588,12 @@ const styles = StyleSheet.create({
   },
   payCopy: {
     flex: 1,
+  },
+  payTitleLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexWrap: 'wrap',
   },
   itemLine: {
     flexDirection: 'row',

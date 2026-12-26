@@ -4,9 +4,17 @@ Complete Round 1 Software Developer Technical Assignment built on a **₹0 free-
 
 1. **Android Mobile Application** (root directory — React Native, Expo SDK 58, JavaScript, Expo Router) for **Customers** and **Dealers**
 2. **Admin Web Panel & Serverless API** ([`admin/`](admin/) — React 19, Vite 6, Tailwind CSS v4, Vercel Functions)
-3. **AI Instagram Automation** ([`automation/`](automation/) — n8n in Docker, Google Sheets, Gemini 2.5 Flash, Hugging Face `FLUX.1-schnell`, Cloudinary, Meta Graph API v21.0 + optional WAHA WhatsApp Status bonus)
+3. **AI Instagram Automation** ([`automation/`](automation/) — n8n in Docker, Google Sheets OAuth2, Gemini 3.5 Flash Lite, Cloudflare Workers AI `@cf/black-forest-labs/flux-1-schnell`, Cloudinary, Meta Graph API v27.0 via Unified Login OAuth + optional WAHA WhatsApp Status bonus)
 
 All three components share one **Firebase Spark** project (`califnco-f7ca3`) with role-based Firestore Security Rules and live `onSnapshot` synchronization.
+
+### Live Deployment & Submission Links
+
+- **Public GitHub Repository:** https://github.com/Worldis-mine/purewave
+- **Admin Web Panel (Vercel):** https://purewave-admin.vercel.app
+- **Android Preview APK (EAS Build `b849d242-4e24-4dd5-ba31-5ea720a1036c`):** https://expo.dev/artifacts/eas/ThH6Aiyr3qZhotRpCy0RPN5IA67ltPEiO3WJQ-LTluo.apk *(expires `2027-01-09`)*
+- **EAS Build Details:** https://expo.dev/accounts/soban10/projects/purewave/builds/b849d242-4e24-4dd5-ba31-5ea720a1036c
+- **Verified Automated Instagram Post:** https://www.instagram.com/p/DhZj3Lknjgw/ (`@dhanalakshmi____nagaraj`)
 
 ---
 
@@ -28,7 +36,7 @@ purewave/
 │   └── utils/                  # Currency/date formatters & form validators
 ├── assets/products/            # 52 unique product images (mirrored identically to admin/public/products/)
 ├── admin/                      # Separate React + Vite + Tailwind Admin Website (Vercel root)
-│   ├── api/                    # Vercel serverless backend (Razorpay create/verify HMAC, TextBee SMS, Expo Push)
+│   ├── api/                    # Vercel serverless backend (Razorpay create/verify/check-order, TextBee SMS, Expo Push, Instagram Unified Login OAuth)
 │   ├── public/products/        # Mirrored 52 product images
 │   └── src/                    # Dashboard, Orders, Dealers, Customers, Products, Service Desk
 ├── firebase/
@@ -65,7 +73,7 @@ purewave/
 - Separate Dealer registration (business details, GST) starting in `dealerStatus: "pending"`
 - Real-time approval screen that unlocks automatically when an Admin approves the dealer
 - **Wholesale pricing isolation**: `wholesalePrice` is stored strictly in `dealerPricing/{productId}`, readable only by `approved` dealers and admins (never exposed in public `products/{productId}`)
-- Minimum Order Quantity (MOQ) enforcement, separate Bulk Cart (free freight ≥ ₹15,000, ₹249 below), wholesale savings display, PO/GST fields, and B2B order history (`PW-B2B-YYYYMMDD-XXXX`)
+- Minimum Order Quantity (MOQ) enforcement, separate Bulk Cart (free freight ≥ ₹15,000, ₹249 below), wholesale savings display, PO/GST fields, **Razorpay Test Mode** online checkout, and B2B order history (`PW-B2B-YYYYMMDD-XXXX`)
 
 ### Admin Web Panel (`admin/`)
 - Protected Admin login (`role === "admin"` verified against Firestore `users/{uid}`)
@@ -77,7 +85,7 @@ purewave/
 - Code-split Vite production bundle (`admin/vite.config.js`)
 
 ### AI Instagram Automation (`automation/`)
-- Daily `9:00 AM IST` scheduled n8n trigger → reads next `PENDING` row from Google Sheets → generates caption + hashtags via **Gemini 2.5 Flash** → generates image via **Hugging Face `FLUX.1-schnell`** → uploads public URL to **Cloudinary** → publishes via **Meta Instagram Graph API v21.0** → marks Sheet row `POSTED`
+- Daily `9:00 AM IST` scheduled n8n trigger → reads next `PENDING` row from Google Sheets (OAuth2) → generates caption + hashtags via **Gemini 3.5 Flash Lite** → generates `1024×1024` product image via **Cloudflare Workers AI (`@cf/black-forest-labs/flux-1-schnell`)** → decodes binary & uploads public URL to **Cloudinary** → publishes via **Meta Instagram Graph API v27.0** (System User token stored in Firestore via `/api/instagram/{start,callback}`) → marks Sheet row `POSTED`
 - Optional **WAHA WhatsApp Status** bonus workflow (`docker compose --profile bonus up -d`)
 - See [automation/documentation/SETUP_GUIDE.md](automation/documentation/SETUP_GUIDE.md) and [automation/documentation/TOOL_ALTERNATIVES.md](automation/documentation/TOOL_ALTERNATIVES.md)
 
@@ -122,7 +130,7 @@ node firebase/seed/seedProducts.mjs
 Start Docker Desktop first, then:
 ```powershell
 cd automation
-Copy-Item .env.example .env   # Fill in Gemini, HF, Cloudinary, Sheet ID, Meta keys
+Copy-Item .env.example .env   # Fill in Gemini, Cloudflare, Cloudinary, Sheet ID, Meta keys
 docker compose up -d          # Opens http://localhost:5678
 ```
 > Local Docker n8n runs scheduled triggers **only while your PC and Docker Desktop are running**.
@@ -158,14 +166,15 @@ docker compose -f automation/docker-compose.yml config --quiet
 3. Set **Root Directory** to `admin` (Framework Preset: `Vite`, Output: `dist`).
 4. Add environment variables in **Vercel → Project Settings → Environment Variables**:
    - Client: `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID`
-   - Server-only: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `FIREBASE_SERVICE_ACCOUNT_JSON` (exact single-line JSON), `TEXTBEE_API_KEY`, `TEXTBEE_DEVICE_ID`
+   - Server-only: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `FIREBASE_SERVICE_ACCOUNT_JSON` (exact single-line JSON), `TEXTBEE_API_KEY`, `TEXTBEE_DEVICE_ID`, and (for Instagram Unified Login OAuth) `META_APP_ID`, `META_APP_SECRET`, `META_REDIRECT_URI`, `META_CONFIG_ID`, `META_OAUTH_STATE_SECRET`
 5. Click **Deploy**, then copy the deployed URL (`https://<your-app>.vercel.app`) into root `.env` as `EXPO_PUBLIC_API_BASE_URL` and restart Metro.
 
-### Android APK → Expo EAS (Optional Preview Build for Remote Push)
+### Android APK → Expo EAS (`preview` profile)
 ```powershell
 npx eas-cli@latest login
 npx eas-cli@latest build --platform android --profile preview
 ```
+All 11 required `EXPO_PUBLIC_*` variables are configured in the EAS `preview` environment (`eas.json` pins `"environment": "preview"`). `expo-font`, `react-native-reanimated@4.7.1`, and `react-native-worklets@0.13.3` are pinned to Expo SDK 58 bundled versions (`expo-doctor`: `20/20`).
 
 ---
 
@@ -179,8 +188,8 @@ npx eas-cli@latest build --platform android --profile preview
 | Maps & Geocoding | OpenStreetMap + Leaflet + Geoapify | Nominatim (built-in fallback) |
 | Email | EmailJS | — |
 | SMS | TextBee (Android gateway proxy) | — |
-| AI Captions | Gemini 2.5 Flash | Groq (`llama-3.3-70b-versatile`) |
-| AI Images | Hugging Face `FLUX.1-schnell` | Cloudflare Workers AI (avoided Pollinations: returned `HTTP 402`) |
+| AI Captions | Gemini 3.5 Flash Lite | Groq (`llama-3.3-70b-versatile`) |
+| AI Images | Cloudflare Workers AI (`@cf/black-forest-labs/flux-1-schnell`) | AI Horde (avoided Pollinations `402`, HF `410`/`402`, Gemini image `429`) |
 | Scheduler | n8n (Docker) | Make.com free tier |
 | Hosting | Vercel (Admin + `/api/*`) | — |
 

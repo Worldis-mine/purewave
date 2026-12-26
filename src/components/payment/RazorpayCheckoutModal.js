@@ -121,6 +121,20 @@ export function RazorpayCheckoutModal({
     }
   };
 
+  const handleShouldStartLoad = (request) => {
+    const url = request?.url || '';
+    if (
+      url.startsWith('http://') ||
+      url.startsWith('https://') ||
+      url.startsWith('about:blank') ||
+      url.startsWith('data:') ||
+      url.startsWith('blob:')
+    ) {
+      return true;
+    }
+    return false;
+  };
+
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onDismiss}>
       <SafeAreaView
@@ -144,9 +158,10 @@ export function RazorpayCheckoutModal({
           </Pressable>
         </View>
         <WebView
-          originWhitelist={['*']}
+          originWhitelist={['http://*', 'https://*', 'about:blank', 'data:*', 'blob:*']}
           source={{ html }}
           onMessage={handleMessage}
+          onShouldStartLoadWithRequest={handleShouldStartLoad}
           javaScriptEnabled
           domStorageEnabled
           thirdPartyCookiesEnabled

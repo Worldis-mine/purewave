@@ -132,13 +132,6 @@ export default function CustomerProfileScreen() {
           subtitle="Order updates & service alerts"
           onPress={() => router.push('/(customer)/notifications')}
           theme={theme}
-        />
-        <MenuRow
-          icon="color-palette-outline"
-          label="Design System"
-          subtitle="Inspect PureWave UI components"
-          onPress={() => router.push('/design-system')}
-          theme={theme}
           last
         />
       </Card>

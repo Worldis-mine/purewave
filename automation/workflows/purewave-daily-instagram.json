@@ -52,7 +52,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "=https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={{ $env.GEMINI_API_KEY }}",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={{ $env.GEMINI_API_KEY }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -86,13 +86,13 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell",
+        "url": "=https://api.cloudflare.com/client/v4/accounts/{{ $env.CLOUDFLARE_ACCOUNT_ID }}/ai/run/@cf/black-forest-labs/flux-1-schnell",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
               "name": "Authorization",
-              "value": "=Bearer {{ $env.HF_TOKEN }}"
+              "value": "=Bearer {{ $env.CLOUDFLARE_API_TOKEN }}"
             },
             {
               "name": "Content-Type",
@@ -102,22 +102,31 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ inputs: $json.imagePrompt }) }}",
+        "jsonBody": "={{ JSON.stringify({ prompt: $json.imagePrompt, steps: 4 }) }}",
         "options": {
           "response": {
             "response": {
-              "responseFormat": "file",
-              "outputPropertyName": "data"
+              "responseFormat": "json"
             }
           },
           "timeout": 90000
         }
       },
-      "id": "node-hf-image",
-      "name": "Generate Product Image (HF)",
+      "id": "node-cf-image",
+      "name": "Generate Product Image (Cloudflare)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [1280, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const res = $input.first().json;\nif (res?.success === false) {\n  throw new Error('Cloudflare Workers AI returned an error.');\n}\nconst raw = res?.result?.image || res?.image || '';\nconst base64 = String(raw).replace(/^data:image\\/[a-zA-Z0-9+.-]+;base64,/, '').trim();\nif (!base64) {\n  throw new Error('Cloudflare Workers AI returned no image payload.');\n}\nconst meta = $('Extract Caption Text').first().json;\nconst binaryData = await this.helpers.prepareBinaryData(\n  Buffer.from(base64, 'base64'),\n  `${meta.productId || 'product'}.jpg`,\n  'image/jpeg'\n);\nreturn [{ json: meta, binary: { data: binaryData } }];"
+      },
+      "id": "node-decode-image",
+      "name": "Decode Image to Binary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1500, 300]
     },
     {
       "parameters": {
@@ -148,7 +157,7 @@
       "name": "Upload Image to Cloudinary",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1500, 300]
+      "position": [1720, 300]
     },
     {
       "parameters": {
@@ -302,14 +311,25 @@
       "main": [
         [
           {
-            "node": "Generate Product Image (HF)",
+            "node": "Generate Product Image (Cloudflare)",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Generate Product Image (HF)": {
+    "Generate Product Image (Cloudflare)": {
+      "main": [
+        [
+          {
+            "node": "Decode Image to Binary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decode Image to Binary": {
       "main": [
         [
           {
